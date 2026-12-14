@@ -94,7 +94,7 @@ sin efectos secundarios.
 froggy-deploy/
 ├── deploy.sh                 # punto de entrada unico
 ├── apps.d/                   # EL REGISTRO: un fichero por app
-│   ├── barber.conf  checkout.conf  glowpe.conf  tours.conf
+│   ├── barber.conf  checkout.conf  deducito.conf  glowpe.conf  tours.conf
 ├── client/                   # configura TU maquina para usar el comando `deploy`
 │   ├── install.sh            # bash: Git Bash, Linux, macOS
 │   └── install.ps1           # PowerShell nativo
@@ -122,7 +122,7 @@ Los repositorios de las apps son **hermanos** de este directorio:
 ```
 ~/apps/
 ├── froggy-deploy/     <- este repo
-├── app-tours/  app-barber/  glowpe/  froggy-checkout/
+├── app-tours/  app-barber/  glowpe/  froggy-checkout/  deducito/
 ```
 
 Esa convencion la resuelve `APPS_DIR`, que por defecto es el directorio padre de
@@ -191,6 +191,7 @@ el texto:
 | `barber` | backend, frontend | `barber-api`, `barber-web` | barberpe.froggydevs.com | `app_barber_db` |
 | `glowpe` | backend, frontend | `glowpe-api`, `glowpe-web` | glowpe.froggydevs.com | `app_glowpe_db` |
 | `checkout` | web | `checkout-web` | pay.froggydevs.com | — |
+| `deducito` | app | `deducito-app` | deducito.froggydevs.com | — (SQLite en el volumen `deducito-data`) |
 
 Cuando backend y frontend comparten dominio, el backend enruta con `PathPrefix('/api')` y
 prioridad 20, y el frontend recoge el resto con prioridad 10.
@@ -294,7 +295,7 @@ El script **nunca descarta trabajo**. Se detiene y explica en tres casos:
 
 Al fallar imprime `RestartCount` y las ultimas 40 lineas de log del contenedor, y sale con 16.
 
-> Hoy solo `glowpe-api` declara `HEALTHCHECK`. Para los demas, la deteccion por estabilidad
+> Hoy solo `glowpe-api` y `deducito-app` declaran `HEALTHCHECK`. Para los demas, la deteccion por estabilidad
 > coge crash-loops pero no un backend que arranca y sirve errores. Anadir `HEALTHCHECK` a los
 > Dockerfiles de tours, barber y checkout cerraria ese hueco.
 
@@ -463,7 +464,7 @@ Del lado de la app hacen falta, ademas:
    (no viaja por git).
 4. Los **volumenes externos** que declare su compose (`external: true`), creados una vez. Si
    faltan, `docker compose up` falla antes de recrear el contenedor —el viejo sigue sirviendo—
-   con «external volume ... not found». Hoy solo glowpe tiene uno: `glowpe-media`, ver abajo.
+   con «external volume ... not found». Hoy hay dos: `glowpe-media` y `deducito-data`, ver abajo.
 5. Un **`name:` propio** en la primera linea de cada compose, `<slug>-<tier>` (ver «Proyecto
    compose propio»). Sin el, el proyecto es el nombre de la carpeta -`backend`, `frontend`,
    `infra`-, que cualquier otra app puede repetir, y `deploy.sh` se negaria a desplegar la segunda.
@@ -532,6 +533,13 @@ docker run --rm -v glowpe-media:/data/media alpine chown 1000:1000 /data/media
 **No esta en el `pg_dump`.** Se respalda aparte, junto con la base:
 `tar czf /root/backups/glowpe-media-$(date +%F).tgz -C /var/lib/docker/volumes/glowpe-media/_data .`
 
+El de deducito guarda su base SQLite. Basta con crearlo: el volumen vacio copia el `/data` de la imagen, que ya es
+de su usuario (uid 10001). Su `.env` y sus respaldos estan en el `deploy/README.md` de deducito.
+
+```bash
+docker volume create deducito-data
+```
+
 > Las bases de datos las crea `deploy.sh` a partir del registro. Un `docker compose up` del
 > postgres a pelo ya no las crea: antes lo hacia un `init/01-create-databases.sql` que era una
 > segunda fuente de verdad y se desincronizaba del resto.
@@ -551,6 +559,7 @@ docker exec postgres_shared psql -U postgres -c "\l"
 # Salud de las apps
 curl -s https://glowpe.froggydevs.com/api/health
 curl -s https://rutealo.froggydevs.com/api/health
+curl -s https://deducito.froggydevs.com/salud
 
 # El log del ultimo despliegue (los del CI, ademas, en logs/ci-*.out)
 ls -t ~/apps/froggy-deploy/logs/ | head -1
