@@ -200,7 +200,7 @@ prioridad 20, y el frontend recoge el resto con prioridad 10.
 
 ## Como se despliega una app
 
-`deploy.sh` hace esto por cada app en modo build, que es el de todas salvo glowpe (para ese, ver
+`deploy.sh` hace esto por cada app en modo build, que es el de todas salvo glowpe y deducito (para esas, ver
 «Modo registro y despliegue automatico»), en este orden:
 
 1. **Codigo primero.** Si el repo no esta, lo clona (con el nombre de destino que fija
@@ -303,10 +303,14 @@ Al fallar imprime `RestartCount` y las ultimas 40 lineas de log del contenedor, 
 
 ## Modo registro y despliegue automatico
 
-Una app esta en **modo registro** si sus tiers declaran `TIER_*_IMAGE`. Hoy solo glowpe. Nada se
-construye en el servidor: el `ng build` llegaba a 2,9 GB y el kernel lo mataba en un servidor de 4 GB
-sin swap (2026-10-09 y 2026-10-10), y cuando fallaba a mitad dejaba el backend nuevo con el frontend
-viejo.
+Una app esta en **modo registro** si sus tiers declaran `TIER_*_IMAGE`. Hoy, glowpe y deducito (desde el
+2026-12-18, su D-051). Nada se construye en el servidor: el `ng build` llegaba a 2,9 GB y el kernel lo
+mataba en un servidor de 4 GB sin swap (2026-10-09 y 2026-10-10), y cuando fallaba a mitad dejaba el
+backend nuevo con el frontend viejo.
+
+En deducito, el `.env` de la carpeta del compose es el de `IMAGE_TAG` (ver abajo), asi que su `.env`
+de produccion se llama `deploy/.env.production`. Una app nueva en este modo no puede tener sus secretos
+en el `.env` de la carpeta de su compose: `deploy.sh` lo reescribe en cada despliegue.
 
 ```
 push a main ─► GitHub Actions: pruebas + job `images` ─► ghcr.io/jimyhdolores/glowpe-{api,web}:<sha>
@@ -394,10 +398,11 @@ tambien el esquema, desde el dump.
 - **Login en GHCR** (las imagenes son privadas). Un token *classic* con solo `read:packages`;
   los *fine-grained* no sirven para GHCR. En el servidor: `docker login ghcr.io -u <usuario>`.
   Cuando caduque, los despliegues saldran con 19 y lo diran.
-- **La llave del CI**, en `~/.ssh/authorized_keys`, limitada a un comando:
+- **La llave del CI**, en `~/.ssh/authorized_keys`, limitada a un comando. Una por repo
+  (`github-actions-glowpe`, `github-actions-deducito`), para poder retirar una sin tocar la otra:
 
   ```
-  restrict,command="/bin/bash /root/apps/froggy-deploy/ci/entry.sh" ssh-ed25519 AAAA... github-actions
+  restrict,command="/bin/bash /root/apps/froggy-deploy/ci/entry.sh" ssh-ed25519 AAAA... github-actions-<app>
   ```
 
   `ci/entry.sh` solo acepta `<app> <sha de 40>` y lanza `deploy.sh --auto` desacoplado de la
@@ -405,6 +410,8 @@ tambien el esquema, desde el dump.
 - **En el repo de la app**, en GitHub:
   - el secreto `DEPLOY_SSH_KEY`, con la llave privada;
   - las variables `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS` y `AUTO_DEPLOY=true`.
+- **El primer despliegue en este modo es manual** (`deploy <app>`): el contenedor construido en el
+  servidor no lleva la etiqueta de revision, y `--auto` lo retiene (18) hasta entonces.
 
 ### Via de emergencia
 
@@ -534,7 +541,7 @@ docker run --rm -v glowpe-media:/data/media alpine chown 1000:1000 /data/media
 `tar czf /root/backups/glowpe-media-$(date +%F).tgz -C /var/lib/docker/volumes/glowpe-media/_data .`
 
 El de deducito guarda su base SQLite. Basta con crearlo: el volumen vacio copia el `/data` de la imagen, que ya es
-de su usuario (uid 10001). Su `.env` y sus respaldos estan en el `deploy/README.md` de deducito.
+de su usuario (uid 10001). Su `.env.production` y sus respaldos estan en el `deploy/README.md` de deducito.
 
 ```bash
 docker volume create deducito-data
