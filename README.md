@@ -309,7 +309,9 @@ mataba en un servidor de 4 GB sin swap (2026-10-09 y 2026-10-10), y cuando falla
 backend nuevo con el frontend viejo.
 
 En deducito, el `.env` de la carpeta del compose es el de `IMAGE_TAG` (ver abajo), asi que su `.env`
-de produccion se llama `deploy/.env.production`. Una app nueva en este modo no puede tener sus secretos
+de produccion se llama `deploy/.env.production`. Su comprobacion previa (`TIER_app_PREFLIGHT`) no solo
+compara: pone su base SQLite al dia con lo que se aplica solo, con un respaldo antes, y sale con 3 si
+algo no se aplica solo (su D-052). Por eso no declara `APP_SCHEMA_PATHS`. Una app nueva en este modo no puede tener sus secretos
 en el `.env` de la carpeta de su compose: `deploy.sh` lo reescribe en cada despliegue.
 
 ```
